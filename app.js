@@ -117,16 +117,13 @@ function vTag(){
     const st=mins(o.s),en=mins(o.e);
     if(last!=null&&st!=null&&st-last>=60)h+=`<div class="gap">${dur(minToS(last),o.s)} frei</div>`;
     const col=o.col||CAT[o.c][1],hgt=Math.max(56,Math.min(120,((en??st+30)-(st??0))*0.9||56));
-    h+=`<div class="row ${o.done?'done':''}"><div class="t">${esc(o.s||'ganztags')}</div><div class="pill" style="background:${col};height:${o.s?hgt:56}px">${ICON[o.c]}</div><div class="info" data-open="${esc(o.id)}" data-src="${o.src}" role="button" tabindex="0"><small>${o.s?esc(o.s)+(o.e?' – '+esc(o.e)+` (${dur(o.s,o.e)})`:''):'ganztags'}</small><b>${esc(o.t)}</b></div><button class="chk" style="color:${col}" data-chk="${esc(o.id)}" data-src="${o.src}" aria-label="Erledigt"><span>${CHK}</span></button></div>`;
+    h+=`<div class="row ${o.done?'done':''}"><div class="t">${esc(o.s||'ganztags')}</div><div class="pill" data-open="${esc(o.id)}" data-src="${o.src}" style="background:${col};height:${o.s?hgt:56}px;cursor:pointer">${ICON[o.c]}</div><div class="info" data-open="${esc(o.id)}" data-src="${o.src}" role="button" tabindex="0"><small>${o.s?esc(o.s)+(o.e?' – '+esc(o.e)+` (${dur(o.s,o.e)})`:''):'ganztags'}</small><b>${esc(o.t)}</b>${o.src==='ev'?'<small class="edh">Tippen zum Bearbeiten oder Löschen</small>':''}</div><button class="chk" style="color:${col}" data-chk="${esc(o.id)}" data-src="${o.src}" aria-label="Erledigt"><span>${CHK}</span></button></div>`;
     last=en??st;
   }
   return h+`</div>`;
 }
 function chips(){
   const out=[],m=mon(pd(S.cur));
-  let gym=0;for(let i=0;i<7;i++)gym+=occ(ds(add(m,i))).filter(o=>o.c==='gym').length;
-  const goal=+S.settings.gymGoal||3;
-  out.push(`<div class="chip"><div class="ic" style="color:${CAT.gym[1]}"><b>${gym}/${goal}</b></div>Gym diese Woche</div>`);
   const ex=Object.values(S.plans).filter(p=>p.exam&&p.exam>=TODAY()).sort((a,b)=>a.exam<b.exam?-1:1)[0];
   if(ex){const n=Math.round((pd(ex.exam)-pd(TODAY()))/864e5);out.push(`<div class="chip"><div class="ic" style="color:${CAT.pruefung[1]}"><b>${n}</b></div>Tage bis ${esc(ex.subject)}</div>`)}
   const lern=occ(S.cur).filter(o=>o.src==='plan');
@@ -137,7 +134,7 @@ function chips(){
 function vWoche(){
   const m=mon(pd(S.cur)),t=TODAY();let h=`<div class="wg">`;
   for(let i=0;i<7;i++){const d=add(m,i),k=ds(d),L=occ(k);
-    h+=`<div class="wc ${k===t?'today':''}"><button class="wh" data-goday="${k}"><small>${DN[d.getDay()]}</small><b>${d.getDate()}</b></button>${L.length?L.map(o=>`<button class="we ${o.done?'done':''}" style="--c:${o.col||CAT[o.c][1]}" data-goday="${k}" aria-label="${esc(o.t)} ${esc(o.s||'')}"><span class="wi">${ICON[o.c].replace(/width="22" height="22"/,'width="15" height="15"')}</span>${o.s?`<em>${esc(o.s)}</em>`:''}<span class="wt" lang="de">${esc(o.t.split(' · ').pop())}</span></button>`).join(''):'<span class="wfree">frei</span>'}</div>`}
+    h+=`<div class="wc ${k===t?'today':''}"><button class="wh" data-goday="${k}"><small>${DN[d.getDay()]}</small><b>${d.getDate()}</b></button>${L.length?L.map(o=>`<button class="we ${o.done?'done':''}" style="--c:${o.col||CAT[o.c][1]}" ${o.src==='ev'?`data-open="${esc(o.id)}" data-src="ev" data-date="${k}"`:`data-goday="${k}"`} aria-label="${esc(o.t)} ${esc(o.s||'')}"><span class="wi">${ICON[o.c].replace(/width="22" height="22"/,'width="15" height="15"')}</span>${o.s?`<em>${esc(o.s)}</em>`:''}<span class="wt" lang="de">${esc(o.t.split(' · ').pop())}</span></button>`).join(''):'<span class="wfree">frei</span>'}</div>`}
   return h+`</div>`;
 }
 function vMonat(){
@@ -428,7 +425,7 @@ document.addEventListener('click',async ev=>{
   if(q.ttcal!==undefined){const T=S.tt||{lectures:[]};await saveTT({...T,showInCal:!T.showInCal});return}
   if(q.delmod){if(await del('modules',q.delmod)){closeSheet();render();toast('Gelöscht')}return}
   if(q.dellec){const T=S.tt;await saveTT({...T,lectures:T.lectures.filter(x=>x.id!==q.dellec)});toast('Gelöscht');return}
-  if(q.open){if(q.src==='ev')openSheet({id:q.open,date:S.cur});else{S.tab='uni';S.usub=q.src==='tt'?'plan':'lern';render()}return}
+  if(q.open){if(q.src==='ev')openSheet({id:q.open,date:q.date||S.cur});else{S.tab='uni';S.usub=q.src==='tt'?'plan':'lern';render()}return}
   if(q.chk){
     if(q.src!=='plan'){const date=S.cur,ck={...(S.checks[date]||{})};if(ck[q.chk])delete ck[q.chk];else ck[q.chk]=true;S.checks[date]=ck;render();await write('checks',date,ck)}
     else{const[pid,sid]=q.chk.split(':'),p=S.plans[pid];if(!p)return;const np={...p,sessions:p.sessions.map(x=>x.id===sid?{...x,done:!x.done}:x)};S.plans[pid]=np;render();await write('plans',pid,np)}
