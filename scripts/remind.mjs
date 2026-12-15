@@ -10,7 +10,8 @@ const VPUB = (fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8').
 if (!URL_ || !KEY || !VPRIV || !VPUB) { console.log('Nicht eingerichtet: Secrets fehlen.'); process.exit(0); }
 webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://github.com', VPUB, VPRIV);
 
-const H = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
+// Neue Schlüssel (sb_secret_…) nur als apikey senden, alte JWT-Schlüssel (eyJ…) zusätzlich als Bearer
+const H = { apikey: KEY, 'Content-Type': 'application/json', ...(KEY.startsWith('eyJ') ? { Authorization: 'Bearer ' + KEY } : {}) };
 const api = async (path, opt = {}) => {
   const r = await fetch(`${URL_}/rest/v1/${path}`, { ...opt, headers: { ...H, ...(opt.headers || {}) } });
   if (!r.ok) throw new Error(`Supabase ${r.status}`);
