@@ -1,0 +1,7 @@
+{
+  "name": "orga-app",
+  "private": true,
+  "type": "module",
+  "scripts": { "remind": "node scripts/remind.mjs" },
+  "dependencies": { "web-push": "3.6.7" }
+}
