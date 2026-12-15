@@ -1,6 +1,6 @@
 # Orga
 
-Persönliche Planer-App: Kalender (Tag, Woche, Monat, Jahr), Uni (Lernpläne, Stundenplan, Noten), Fitness aus Apple Health und ein wöchentlicher Recap.
+Persönliche Planer-App: Kalender (Tag, Woche, Monat, Jahr), Uni (Lernpläne, Stundenplan, Noten), Fitness (Training aus dem Kalender) und ein wöchentlicher Recap.
 
 - Läuft als installierbare Web-App (PWA) über GitHub Pages.
 - **Keine persönlichen Daten in diesem Repository.** Alle Daten liegen in Supabase, geschützt durch Login und Row Level Security.

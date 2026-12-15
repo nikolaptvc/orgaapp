@@ -40,11 +40,11 @@ const isoWeek=d=>{const t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+3-((
 const wkId=d=>{const[y,w]=isoWeek(d);return`${y}-W${pad(w)}`};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const TODAY=()=>ds(new Date());
-const num=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+
 
 /* Sammlungen in der Datenbank (Tabelle docs: col, id, data) */
-const COLS={events:'events',plans:'plans',checks:'checks',recaps:'recaps',modules:'modules',timetable:'ttc',settings:'settingsc',health:'health'};
-let S={tab:'kal',zoom:'tag',usub:'lern',cur:TODAY(),rate:0,user:null,events:{},plans:{},checks:{},recaps:{},modules:{},ttc:{},settingsc:{},health:{},tt:null,settings:{}};
+const COLS={events:'events',plans:'plans',checks:'checks',recaps:'recaps',modules:'modules',timetable:'ttc',settings:'settingsc'};
+let S={tab:'kal',zoom:'tag',usub:'lern',cur:TODAY(),rate:0,user:null,events:{},plans:{},checks:{},recaps:{},modules:{},ttc:{},settingsc:{},tt:null,settings:{}};
 try{const z=localStorage.getItem('orga.zoom');if(z)S.zoom=z;const t=localStorage.getItem('orga.tab');if(t)S.tab=t;const u=localStorage.getItem('orga.usub');if(u)S.usub=u}catch(e){}
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 
@@ -125,8 +125,6 @@ function chips(){
   if(ex){const n=Math.round((pd(ex.exam)-pd(TODAY()))/864e5);out.push(`<div class="chip"><div class="ic" style="color:${CAT.pruefung[1]}"><b>${n}</b></div>Tage bis ${esc(ex.subject)}</div>`)}
   const lern=occ(S.cur).filter(o=>o.src==='plan');
   if(lern.length)out.push(`<div class="chip"><div class="ic" style="color:${CAT.lernen[1]}">${ICON.lernen}</div>${lern.length} Lerneinheit${lern.length>1?'en':''}</div>`);
-  const hd=S.health[TODAY()];
-  if(hd&&S.cur===TODAY()){const r=recovery(TODAY());if(r!=null)out.push(`<button class="chip" data-tab="fit"><div class="ic" style="color:${CAT.fussball[1]}"><b>${r}</b></div>Erholung</button>`)}
   if(pd(S.cur).getDay()===0&&!S.recaps[wkId(pd(S.cur))])out.push(`<button class="chip" data-tab="recap"><div class="ic" style="color:${CAT.planung[1]}">${ICON.planung}</div>Weekly Recap</button>`);
   return out.join('');
 }
@@ -212,45 +210,16 @@ function vPlan(){
   return h+`</div><button class="addb" data-lec="">+ Veranstaltung</button><p class="meta" style="margin-top:10px">${T.showInCal?'Die Vorlesungen stehen jede Woche im Kalender.':'Die Vorlesungen stehen nur hier, nicht im Kalender. Für einzelne Tage trägt Claude sie bei der Wochenplanung ein.'}</p>`;
 }
 
-/* ---------- Fitness ---------- */
-function hv(date,k){const d=S.health[date];return d?num(d[k]):null}
-function sleepH(date){const v=hv(date,'sleep');if(v==null)return null;return v>1440?v/3600:v>24?v/60:v}
-function avgOf(date,k,days,fn){const a=[];for(let i=1;i<=days;i++){const x=(fn||((d)=>hv(d,k)))(ds(add(pd(date),-i)));if(x!=null)a.push(x)}return a.length>=3?a.reduce((s,x)=>s+x,0)/a.length:null}
-function recovery(date){
-  const hrv=hv(date,'hrv'),rhr=hv(date,'rhr'),sl=sleepH(date);
-  if(hrv==null&&rhr==null&&sl==null)return null;
-  const hA=avgOf(date,'hrv',30),rA=avgOf(date,'rhr',30);let s=60,n=0;
-  if(hrv!=null&&hA){s+=(hrv/hA-1)*120;n++}
-  if(rhr!=null&&rA){s-=(rhr/rA-1)*200;n++}
-  if(sl!=null){s+=(Math.min(sl,9)-7.5)*8;n++}
-  return n?Math.round(Math.max(1,Math.min(99,s))):null;
-}
-function lastVal(k){for(let i=0;i<60;i++){const d=ds(add(new Date(),-i)),v=hv(d,k);if(v!=null)return{v,d}}return null}
-function fitAge(){
-  const by=+S.settings.birthYear,v=lastVal('vo2');if(!by||!v)return null;
-  const age=new Date().getFullYear()-by,male=S.settings.sex!=='w';
-  const base=male?54:46,slope=male?.36:.3; /* grobe Normwerte (VO2max sinkt ab 20 jährlich) */
-  return{age,fa:Math.round(Math.max(18,Math.min(90,20+(base-v.v)/slope))),vo2:v.v};
-}
+/* ---------- Fitness (Training aus dem Kalender) ---------- */
+function weekCount(m){let gym=0,fb=0;for(let i=0;i<7;i++){const L=occ(ds(add(m,i)));gym+=L.filter(o=>o.c==='gym').length;fb+=L.filter(o=>o.c==='fussball').length}return{gym,fb}}
 function vFit(){
-  const m=mon(new Date()),goal=+S.settings.gymGoal||3;let gym=0,fb=0;
-  for(let i=0;i<7;i++){const L=occ(ds(add(m,i)));gym+=L.filter(o=>o.c==='gym').length;fb+=L.filter(o=>o.c==='fussball').length}
-  const r=2*Math.PI*46,f=Math.min(1,gym/goal),T=TODAY(),y=ds(add(new Date(),-1));
-  const day=S.health[T]?T:y,rec=recovery(day),sl=sleepH(day),rhr=hv(day,'rhr'),hrv=hv(day,'hrv'),steps=hv(day,'steps'),FA=fitAge();
-  const has=Object.keys(S.health).length>0;
-  const bars=[];for(let i=13;i>=0;i--){const d=ds(add(new Date(),-i));bars.push(sleepH(d))}
-  const mx=Math.max(9,...bars.filter(x=>x!=null));
-  let h=`<h2>Fitness</h2><p class="lead">${has?'Daten aus Apple Health, zuletzt '+esc(Object.keys(S.health).sort().pop().split('-').reverse().join('.'))+'.':'Noch keine Health-Daten. Richte in den Einstellungen den Kurzbefehl ein.'}</p>
-  <div class="tiles"><div class="tile big"><svg class="ring" viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--bg)" stroke-width="12"/><circle cx="55" cy="55" r="46" fill="none" stroke="${rec==null?CAT.gym[1]:rec>66?'#6f9a4a':rec>33?'#d9a72e':'#c4483d'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${r*(rec==null?f:rec/100)} ${r}" transform="rotate(-90 55 55)"/><text x="55" y="62" text-anchor="middle" font-size="24" font-weight="800" fill="currentColor">${rec==null?gym+'/'+goal:rec+'%'}</text></svg><div><b style="font-size:22px">${rec==null?'Gym diese Woche':'Erholung'}</b><p class="meta" style="margin:6px 0 0">${rec==null?`Dazu ${fb}× Fußball. Ziel sind ${goal} Gym-Einheiten.`:`Aus HRV und Ruhepuls im Vergleich zu deinem 30-Tage-Schnitt und dem Schlaf. Gym diese Woche ${gym}/${goal}, Fußball ${fb}×.`}</p></div></div>
-  <div class="tile"><small>Schlaf</small><b>${sl==null?'–':sl.toFixed(1).replace('.',',')}</b><small>Stunden</small></div>
-  <div class="tile"><small>Fitnessalter</small><b>${FA?FA.fa:'–'}</b><small>${FA?`Jahre · echt ${FA.age} · VO2max ${String(FA.vo2).replace('.',',')}`:S.settings.birthYear?'braucht VO2max':'Geburtsjahr in Einstellungen'}</small></div>
-  <div class="tile"><small>Ruhepuls</small><b>${rhr==null?'–':Math.round(rhr)}</b><small>bpm</small></div>
-  <div class="tile"><small>HRV</small><b>${hrv==null?'–':Math.round(hrv)}</b><small>ms${steps!=null?' · '+Math.round(steps).toLocaleString('de-DE')+' Schritte':''}</small></div>
-  <div class="tile big" style="display:block;min-height:0"><small>Schlaf der letzten 14 Tage</small><div class="spark">${bars.map(x=>`<i class="${x!=null&&x<7?'lo':''}" style="height:${x==null?0:Math.max(4,x/mx*100)}%"></i>`).join('')}</div></div></div>
-  <p class="note">Erholung und Fitnessalter sind eigene Schätzungen aus deinen Werten, keine medizinischen Angaben. Garmin kommt später dazu.</p>`;
-  return h;
+  const goal=+S.settings.gymGoal||3,m=mon(new Date()),{gym,fb}=weekCount(m),r=2*Math.PI*46,f=Math.min(1,gym/goal);
+  const W=[];for(let i=7;i>=0;i--){const wm=add(m,-7*i);W.push({kw:isoWeek(wm)[1],...weekCount(wm)})}
+  const mx=Math.max(goal,...W.map(w=>w.gym+w.fb));
+  return `<h2>Fitness</h2><p class="lead">Dein Training aus dem Kalender.</p>
+  <div class="tiles"><div class="tile big"><svg class="ring" viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--bg)" stroke-width="12"/><circle cx="55" cy="55" r="46" fill="none" stroke="${CAT.gym[1]}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${r*f} ${r}" transform="rotate(-90 55 55)"/><text x="55" y="62" text-anchor="middle" font-size="24" font-weight="800" fill="currentColor">${gym}/${goal}</text></svg><div><b style="font-size:22px">Gym diese Woche</b><p class="meta" style="margin:6px 0 0">${gym>=goal?'Ziel erreicht.':`Noch ${goal-gym} bis zum Ziel.`} Dazu ${fb}× Fußball.</p></div></div>
+  <div class="tile big" style="display:block;min-height:0"><small>Gym und Fußball der letzten 8 Wochen</small><div class="spark" style="height:110px">${W.map(w=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:2px" title="KW ${w.kw}: ${w.gym}× Gym, ${w.fb}× Fußball"><i style="flex:none;min-height:0;height:${w.fb/mx*100}%;background:${CAT.fussball[1]}"></i><i style="flex:none;min-height:0;height:${w.gym/mx*100}%;background:${CAT.gym[1]};border-radius:0"></i></div>`).join('')}</div><div style="display:flex;gap:3px;margin-top:4px">${W.map(w=>`<small style="flex:1;text-align:center">${w.kw}</small>`).join('')}</div><p class="meta" style="margin:6px 0 0"><span style="color:${CAT.gym[1]}">■</span> Gym · <span style="color:${CAT.fussball[1]}">■</span> Fußball</p></div></div>`;
 }
-
 /* ---------- Recap ---------- */
 function vRecap(){
   const now=pd(S.cur),wk=wkId(now),m=mon(now),R=S.recaps[wk],goal=+S.settings.gymGoal||3;
@@ -335,7 +304,7 @@ function openSem(){
   $('#xf').addEventListener('submit',e=>{e.preventDefault();saveTT({...T,semester:$('#sn').value.trim(),from:$('#sf').value||null,until:$('#su').value||null})});
 }
 
-/* ---------- Einstellungen, Push, Health-Token ---------- */
+/* ---------- Einstellungen, Push ---------- */
 const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 async function pushState(){
   if(!('serviceWorker'in navigator)||!('PushManager'in window))return'unsupported';
@@ -356,26 +325,17 @@ async function disablePush(){const r=await navigator.serviceWorker.getRegistrati
 async function openSettings(){
   const st=S.settings,ps=await pushState().catch(()=>'unsupported');
   sheetHtml('Einstellungen',`<label for="sn1">Dein Name</label><input id="sn1" value="${esc(st.name)}">
-  <div class="two"><div><label for="sby">Geburtsjahr</label><input id="sby" type="number" min="1930" max="2020" value="${esc(st.birthYear)}"></div><div><label for="ssx">Für Fitnessalter</label><select id="ssx"><option value="m" ${st.sex!=='w'?'selected':''}>männlich</option><option value="w" ${st.sex==='w'?'selected':''}>weiblich</option></select></div></div>
   <div class="two"><div><label for="sgg">Gym-Ziel pro Woche</label><input id="sgg" type="number" min="0" max="14" value="${esc(st.gymGoal||3)}"></div><div><label for="slead">Erinnerung vorher (min)</label><input id="slead" type="number" min="0" max="240" value="${esc(st.lead??15)}"></div></div>
   <label><input type="checkbox" id="smorn" ${st.morning!==false?'checked':''} style="width:auto;min-height:0;margin-right:8px">Morgens um 7 Uhr Tagesüberblick</label>
   <label><input type="checkbox" id="srec" ${st.recapPush!==false?'checked':''} style="width:auto;min-height:0;margin-right:8px">Sonntag 18 Uhr an den Weekly Recap erinnern</label>
   <label for="skw">Eigene Icon-Wörter (eins pro Zeile, Wort=icon)</label><textarea id="skw" placeholder="zum Beispiel: kino=sonst">${esc(st.keywords)}</textarea>
   <p class="meta">Icons: ${Object.keys(CAT).join(', ')}</p>
   <div class="kv"><div>Benachrichtigungen<small>${{on:'An auf diesem Gerät',off:'Aus auf diesem Gerät',denied:'In den iPhone-Einstellungen blockiert',unsupported:'Nur in der installierten App (Home-Bildschirm)'}[ps]}</small></div>${ps==='on'?'<button class="btn ghost" type="button" data-push="off" style="width:auto;margin:0">Aus</button>':ps==='off'?'<button class="btn" type="button" data-push="on" style="width:auto;margin:0">Aktivieren</button>':''}</div>
-  <div class="kv"><div>Apple-Health-Schlüssel<small>Für den Kurzbefehl. Ein neuer Schlüssel macht den alten ungültig.</small></div><button class="btn ghost" type="button" data-htok style="width:auto;margin:0">Neu erzeugen</button></div><div id="htok"></div>
   <div class="kv"><div>Angemeldet<small>${esc(S.user.email)}</small></div><button class="btn ghost" type="button" data-logout style="width:auto;margin:0">Abmelden</button></div>`);
   $('#xf').addEventListener('submit',async e=>{e.preventDefault();
-    const d={...st,name:$('#sn1').value.trim()||null,birthYear:+$('#sby').value||null,sex:$('#ssx').value,gymGoal:+$('#sgg').value||3,lead:+$('#slead').value,morning:$('#smorn').checked,recapPush:$('#srec').checked,keywords:$('#skw').value.trim()||null};
+    const d={...st,name:$('#sn1').value.trim()||null,gymGoal:+$('#sgg').value||3,lead:+$('#slead').value,morning:$('#smorn').checked,recapPush:$('#srec').checked,keywords:$('#skw').value.trim()||null};
     if(await write('settings','main',d)){closeSheet();render();toast('Gespeichert')}});
 }
-async function newHealthToken(){
-  const {data,error}=await sb.rpc('new_health_token');if(error){toast('Fehlgeschlagen');return}
-  $('#htok').innerHTML=`<p class="meta">Kopiere diesen Schlüssel in den Kurzbefehl (Feld „token“). Er wird nur jetzt angezeigt.</p><code class="tok">${esc(data)}</code><button class="btn ghost" type="button" data-copy="${esc(data)}">Kopieren</button>
-  <p class="meta">Adresse für „Inhalte von URL abrufen“:</p><code class="tok">${esc(CFG.supabaseUrl+'/rest/v1/rpc/ingest_health')}</code><button class="btn ghost" type="button" data-copy="${esc(CFG.supabaseUrl+'/rest/v1/rpc/ingest_health')}">Adresse kopieren</button>
-  <p class="meta">Öffentlicher Schlüssel für die Header „apikey“:</p><code class="tok">${esc(CFG.supabaseKey)}</code><button class="btn ghost" type="button" data-copy="${esc(CFG.supabaseKey)}">apikey kopieren</button>`;
-}
-
 /* ---------- Login ---------- */
 function vAuth(msg){
   $('#nav').style.display='none';$('#fab').style.display='none';
@@ -402,7 +362,6 @@ document.addEventListener('click',async ev=>{
   if(q.close!==undefined){closeSheet();return}
   if(q.settings!==undefined){openSettings();return}
   if(q.push){q.push==='on'?enablePush().catch(e=>toast('Fehler: '+e.message)):disablePush();return}
-  if(q.htok!==undefined){newHealthToken();return}
   if(q.copy){try{await navigator.clipboard.writeText(q.copy);toast('Kopiert')}catch(e){toast('Kopieren nicht möglich')}return}
   if(q.logout!==undefined){await sb.auth.signOut();closeSheet();return}
   if(q.usub){S.usub=q.usub;save('orga.usub',S.usub);render();return}
