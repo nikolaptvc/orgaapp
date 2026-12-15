@@ -90,3 +90,10 @@ begin
 end $$;
 revoke all on function public.ingest_health(text,text,text,text,text,text,text,text,text) from public;
 grant execute on function public.ingest_health(text,text,text,text,text,text,text,text,text) to anon, authenticated;
+
+-- Zugriffsrechte für die Data API ausdrücklich setzen
+-- (nötig, wenn "Grant API access to new tables automatically" beim Anlegen aus war).
+-- Was jeder Nutzer davon wirklich sieht, regelt weiterhin Row Level Security.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on public.docs, public.push_subs to authenticated;
+grant all on public.docs, public.push_subs, public.notified, public.health_tokens to service_role;
