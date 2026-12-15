@@ -1,6 +1,6 @@
 /* Service Worker: App-Dateien offline verfügbar halten und Push-Benachrichtigungen anzeigen.
    Persönliche Daten werden hier nicht gespeichert. */
-const V='orga-v1';
+const V='orga-v2';
 const FILES=['./','index.html','app.js','config.js','vendor/supabase.js','manifest.webmanifest','icons/icon-192.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
