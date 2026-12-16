@@ -257,8 +257,10 @@ function openLevel(pid,lid){
   const col=p.color||CAT.lernen[1],dn=lvDone(l),se=(p.sessions||[]).filter(x=>x.lv===lid).sort((a,b)=>a.d<b.d?-1:1);
   $('#sheetIn').innerHTML=`<h3><span class="prev" style="background:${col}">${dn?'★':i+1}</span>Level ${i+1} · ${esc(l.title)}</h3>
   ${l.note?`<p class="lead">${esc(l.note)}</p>`:''}
-  ${(l.items||[]).length?`<div class="lvi">${l.items.map(it=>`<button class="ses ${it.done?'done':''}" data-litem="${esc(pid+'|'+lid+'|'+it.id)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${esc(it.t)}</b></div></button>`).join('')}</div>`:''}
-  ${se.length?`<p class="meta" style="margin-top:14px">Eingeplant: ${se.map(x=>pd(x.d).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'})+(x.s?' '+esc(x.s):'')).join(' · ')}</p>`:''}
+  <h4 class="lvh">Was zu tun ist</h4>
+  ${(l.items||[]).length?`<div class="lvi">${l.items.map(it=>`<button class="ses ${it.done?'done':''}" data-litem="${esc(pid+'|'+lid+'|'+it.id)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${esc(it.t)}</b></div></button>`).join('')}</div>`:'<p class="meta">Noch keine Aufgaben eingetragen.</p>'}
+  <h4 class="lvh">Wann</h4>
+  ${se.length?`<div class="lvi">${se.map(x=>`<button class="ses ${x.done?'done':''}" data-chk="${esc(pid+':'+x.id)}" data-src="plan" data-relv="${esc(pid+'|'+lid)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${pd(x.d).toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</b><small>${x.s?esc(x.s)+(x.e?' – '+esc(x.e):'')+' · ':''}${esc(x.topic)}</small></div></button>`).join('')}</div>`:'<p class="meta">Noch keine Lerntage eingeplant.</p>'}
   <button class="btn" type="button" data-ldone="${esc(pid+'|'+lid)}">${dn?'Level wieder öffnen':'Level geschafft'}</button>
   <button class="btn ghost" type="button" data-close>Schließen</button>`;
   $('#sheet').classList.add('open');
@@ -514,7 +516,7 @@ document.addEventListener('click',async ev=>{
   if(q.open){if(q.src==='ev')openSheet({id:q.open,date:q.date||S.cur});else{S.tab='uni';S.usub=q.src==='tt'?'plan':'lern';render()}return}
   if(q.chk){
     if(q.src!=='plan'){const date=S.cur,ck={...(S.checks[date]||{})};if(ck[q.chk])delete ck[q.chk];else ck[q.chk]=true;S.checks[date]=ck;render();await write('checks',date,ck)}
-    else{const[pid,sid]=q.chk.split(':'),p=S.plans[pid];if(!p)return;const np={...p,sessions:p.sessions.map(x=>x.id===sid?{...x,done:!x.done}:x)};S.plans[pid]=np;render();await write('plans',pid,np)}
+    else{const[pid,sid]=q.chk.split(':'),p=S.plans[pid];if(!p)return;const np={...p,sessions:p.sessions.map(x=>x.id===sid?{...x,done:!x.done}:x)};S.plans[pid]=np;render();if(q.relv){const[a,b]=q.relv.split('|');openLevel(a,b)}await write('plans',pid,np)}
     return}
   if(q.delall){if(await del('events',q.delall)){closeSheet();render();toast('Gelöscht')}return}
   if(q.delone){const e=S.events[q.delone];const n={...e,skip:[...(e.skip||[]),q.date]};if(await write('events',e.id,n)){closeSheet();render();toast('Für diesen Tag entfernt')}return}
