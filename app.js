@@ -69,8 +69,8 @@ const TODAY=()=>ds(new Date());
 
 /* Sammlungen in der Datenbank (Tabelle docs: col, id, data) */
 const COLS={events:'events',plans:'plans',checks:'checks',recaps:'recaps',modules:'modules',timetable:'ttc',settings:'settingsc'};
-let S={tab:'kal',zoom:'tag',usub:'lern',cur:TODAY(),rate:0,user:null,events:{},plans:{},checks:{},recaps:{},modules:{},ttc:{},settingsc:{},tt:null,settings:{}};
-try{const z=localStorage.getItem('orga.zoom');if(z)S.zoom=z;const t=localStorage.getItem('orga.tab');if(t)S.tab=t;const u=localStorage.getItem('orga.usub');if(u)S.usub=u}catch(e){}
+let S={tab:'kal',zoom:'tag',usub:'lern',world:null,jump:null,cur:TODAY(),rate:0,user:null,events:{},plans:{},checks:{},recaps:{},modules:{},ttc:{},settingsc:{},tt:null,settings:{}};
+try{const z=localStorage.getItem('orga.zoom');if(z)S.zoom=z;const t=localStorage.getItem('orga.tab');if(t)S.tab=t;const u=localStorage.getItem('orga.usub');if(u)S.usub=u;S.world=localStorage.getItem('orga.world')}catch(e){}
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 
 if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){$('#main').innerHTML='<div class="auth"><h1>Orga</h1><p class="lead">Die App ist noch nicht eingerichtet: In <code>config.js</code> fehlen die Supabase-Daten.</p></div>';throw new Error('config fehlt')}
@@ -115,7 +115,7 @@ function occ(date){
   const T=S.tt;
   if(T&&T.showInCal&&(!T.from||date>=T.from)&&(!T.until||date<=T.until)&&!(T.pause||[]).some(p=>date>=p[0]&&date<=p[1]))
     for(const l of T.lectures||[])if(+l.wd===d.getDay())out.push({id:'tt-'+l.id,t:'Uni · '+l.t,c:'uni',s:l.s,e:l.e,src:'tt'});
-  for(const p of Object.values(S.plans))for(const x of p.sessions||[])if(x.d===date)out.push({id:p.id+':'+x.id,t:`${p.subject} · ${x.topic}`,c:'lernen',s:x.s,e:x.e,src:'plan',done:!!x.done,col:p.color});
+  for(const p of Object.values(S.plans))for(const x of p.sessions||[])if(x.d===date){const li=x.lv?(p.levels||[]).findIndex(l=>l.id===x.lv):-1;out.push({id:p.id+':'+x.id,t:`${p.subject} · ${li>=0?'Level '+(li+1)+' · ':''}${x.topic}`,c:'lernen',s:x.s,e:x.e,src:'plan',done:!!x.done,col:p.color})}
   out.sort((a,b)=>(mins(a.s)??-1)-(mins(b.s)??-1));
   const ck=S.checks[date]||{};
   for(const o of out)if(o.src!=='plan')o.done=!!ck[o.id];
@@ -194,14 +194,18 @@ function vUni(){
 }
 function vLern(){
   const ps=Object.values(S.plans).sort((a,b)=>(a.exam||'9')<(b.exam||'9')?-1:1);
-  let h=`<p class="lead">Claude erstellt und pflegt diese Pläne. Sag im Chat, was sich ändert, dann ist es hier und im Kalender.</p>`;
+  let h=`<p class="lead">Claude erstellt und pflegt diese Pläne. Jedes Fach ist eine Welt, jedes Kapitel ein Level. Sag im Chat, was sich ändert.</p>`;
   if(!ps.length)return h+`<div class="panel"><p class="empty">Noch keine Lernpläne.</p></div>`;
-  for(const p of ps){
-    const se=(p.sessions||[]).slice().sort((a,b)=>(a.d+(a.s||''))<(b.d+(b.s||''))?-1:1),dn=se.filter(x=>x.done).length,pc=se.length?Math.round(dn/se.length*100):0,col=p.color||CAT.lernen[1];
-    const n=p.exam?Math.round((pd(p.exam)-pd(TODAY()))/864e5):null,up=se.filter(x=>!x.done&&x.d>=TODAY()).slice(0,3);
-    h+=`<article class="plan"><header><div><h3>${esc(p.subject)}</h3><div class="meta">${p.exam?'Prüfung am '+pd(p.exam).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long'}):'Prüfungstermin noch offen'}</div></div><div class="cd">${n!=null?`<b style="color:${col}">${n}</b><small>Tage</small>`:''}</div></header>
-    <div class="bar"><i style="width:${pc}%;background:${col}"></i></div><div class="meta">${dn} von ${se.length} Einheiten erledigt${p.note?' · '+esc(p.note):''}</div>`;
-    if(!se.length)h+=`<div class="miss">Sobald der Prüfungstermin feststeht, plant Claude rückwärts ab etwa einem Monat vorher die Lerneinheiten nach Themen.</div>`;
+  if(!S.plans[S.world])S.world=ps[0].id;
+  h+=`<div class="wsel">${ps.map(p=>{const L=p.levels||[],dn=L.filter(lvDone).length;return `<button data-world="${esc(p.id)}" aria-pressed="${S.world===p.id}" style="--wc:${p.color||CAT.lernen[1]}"><b>${esc(p.subject)}</b><small>${L.length?dn+'/'+L.length+' Level':'noch leer'}</small></button>`}).join('')}</div>`;
+  const p=S.plans[S.world];
+  {
+    const se=(p.sessions||[]).slice().sort((a,b)=>(a.d+(a.s||''))<(b.d+(b.s||''))?-1:1),dn=se.filter(x=>x.done).length,col=p.color||CAT.lernen[1];
+    const up=se.filter(x=>!x.done&&x.d>=TODAY()).slice(0,3);
+    if((p.levels||[]).length)h+=vWorld(p);
+    h+=`<article class="plan"><header><div><h3>${esc(p.subject)}</h3><div class="meta">${p.exam?'Prüfung am '+pd(p.exam).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long'}):'Prüfungstermin noch offen'}</div></div></header>
+    <div class="meta">${dn} von ${se.length} Lerneinheiten erledigt${p.note?' · '+esc(p.note):''}</div>`;
+    if(!(p.levels||[]).length)h+=`<div class="miss">Hier entsteht deine Lernwelt: Sobald Claude die Kapitel kennt, wird jedes Kapitel ein Level, und am Ende wartet die Prüfung.</div>`;
     if(up.length)h+=`<div style="margin-top:12px">${up.map(x=>ses(p,x,col)).join('')}</div>`;
     if(se.length>up.length)h+=`<details><summary>Alle ${se.length} Einheiten</summary>${se.map(x=>ses(p,x,col)).join('')}</details>`;
     h+=`</article>`;
@@ -209,6 +213,63 @@ function vLern(){
   return h;
 }
 const ses=(p,x,col)=>`<div class="ses ${x.done?'done':''}"><button class="chk" style="color:${col}" data-chk="${esc(p.id+':'+x.id)}" data-src="plan" aria-label="Erledigt"><span>${CHK}</span></button><div><b>${esc(x.topic)}</b><small>${pd(x.d).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'})}${x.s?' · '+esc(x.s)+(x.e?'–'+esc(x.e):''):''}</small></div></div>`;
+/* ---------- Lernwelt: jedes Fach ist eine Welt, jedes Kapitel ein Level ---------- */
+const PIX=(()=>{const G=['....HHHHH....','...HHHHHHH...','..HHHHHHHHH..','..HHSSSSSHH..','..HSSESSESH..','..HSSSSSSSs..','...BSSnSSB...','...BBSmSBB...','....BBBBB....','..WWWWWWWWW..','.WWWWWWWWWWW.','.WWwWWWWWwWW.','.SW.WWWWW.WS.','...UUUUUUU...','...UUU.UUU...','...SS...SS...','...KK...KK...','...KK...KK...','..OOO...OOO..'],C={H:'#2a1c16',S:'#d9a27c',s:'#b9845f',E:'#1b1b1b',B:'#3a2a22',n:'#c08a66',m:'#8a4b3c',W:'#f6f6f4',w:'#d5d9df',U:'#2563c9',K:'#ffffff',O:'#e8e2d4'};
+  let r='';G.forEach((row,y)=>[...row].forEach((c,x)=>{if(C[c])r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${C[c]}"/>`}));
+  return `<svg viewBox="0 0 13 19" width="48" height="70" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`})();
+const DECO={ebau:['Ω','pn','µF','Uᴰ','β','⏚'],westr:['∿','φ','Z','jω','cos φ','Û'],mathe1:['∑','∫','π','√','∞','ℂ']};
+const lvDone=l=>!!l.done||(l.items?.length>0&&l.items.every(i=>i.done));
+const lvCur=p=>{const L=p.levels||[];const i=L.findIndex(l=>!lvDone(l));return i<0?L.length:i};
+const lvPos=(i,n)=>({x:50+34*Math.sin(i*1.15),y:(n-i)*104+150});
+function vWorld(p){
+  const L=p.levels||[],n=L.length,col=p.color||CAT.lernen[1],cur=lvCur(p),H=(n+1)*104+110;
+  const pts=L.map((_,i)=>lvPos(i,n)),boss={x:50,y:64};
+  const all=[...pts,boss];let d='';
+  all.forEach((q,i)=>{if(!i){d=`M${q.x*3.4} ${q.y}`;return}const a=all[i-1],my=(a.y+q.y)/2;d+=` C${a.x*3.4} ${my} ${q.x*3.4} ${my} ${q.x*3.4} ${q.y}`});
+  const dec=DECO[p.id]||['★','✦','✧'];let deco='';
+  for(let k=0;k<Math.ceil(H/70);k++){const s=dec[k%dec.length],x=(k*137)%300+20,y=40+k*70;deco+=`<text x="${x}" y="${y}" font-size="${18+(k*7)%14}" fill="${col}" opacity=".13" font-weight="700">${esc(s)}</text>`}
+  const doneN=L.filter(lvDone).length,days=p.exam?Math.round((pd(p.exam)-pd(TODAY()))/864e5):null;
+  const jp=S.jump&&S.jump.pid===p.id?S.jump.from:null,heroAt=jp!=null?jp:Math.min(cur,n);
+  const hp=heroAt>=n?boss:pts[heroAt];
+    let h=`<div class="world" id="world" style="--wc:${col}"><div class="wmap" style="height:${H}px">
+  <svg viewBox="0 0 340 ${H}" preserveAspectRatio="none" aria-hidden="true">${deco}<path d="${d}" fill="none" stroke="${col}" stroke-opacity=".25" stroke-width="14" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  L.forEach((l,i)=>{const q=pts[i],st=lvDone(l)?'ok':i===cur?'now':'lock',left=q.x>50;
+    h+=`<button class="lv ${st}" style="left:${q.x}%;top:${q.y}px" data-lv="${esc(p.id+'|'+l.id)}" aria-label="Level ${i+1}: ${esc(l.title)}">${st==='ok'?'★':i+1}</button>
+    <div class="lvl ${left?'l':'r'}" style="${left?'right:'+(100-q.x+9):'left:'+(q.x+9)}%;top:${q.y}px"><small>Level ${i+1}</small><b>${esc(l.title)}</b></div>`});
+  h+=`<button class="boss ${cur>=n&&n?'ready':''}" style="left:${boss.x}%;top:${boss.y}px" data-lvboss="${esc(p.id)}">${ICON.pruefung}<span>${p.exam?pd(p.exam).toLocaleDateString('de-DE',{day:'numeric',month:'short'}):'Prüfung'}</span></button>`;
+  h+=`<div class="wh" id="hero" style="left:${hp.x}%;top:${hp.y}px"><div class="hb">${PIX}</div><i></i></div>`;
+  h+=`</div></div><div class="wstat"><span><b>${doneN}</b>/${n} Level</span>${days!=null?`<span><b>${days}</b> Tage bis zur Prüfung</span>`:''}</div>`;
+  return h;
+}
+function worldAfter(){
+  const w=$('#world');if(!w)return;
+  const hero=$('#hero'),p=S.plans[S.world];
+  if(S.jump&&p&&S.jump.pid===p.id){
+    const n=(p.levels||[]).length,to=lvCur(p),A=hero.getBoundingClientRect(),q=to>=n?{x:50,y:64}:lvPos(to,n),W=w.firstElementChild.clientWidth;
+    const dx=(q.x-parseFloat(hero.style.left))/100*W,dy=q.y-parseFloat(hero.style.top);S.jump=null;
+    w.scrollTo({top:hero.offsetTop-w.clientHeight/2+dy/2,behavior:'smooth'});
+    const an=hero.animate([{transform:'translate(-50%,-100%)'},{transform:`translate(calc(-50% + ${dx*.5}px),calc(-100% + ${dy*.5-70}px))`,offset:.5},{transform:`translate(calc(-50% + ${dx}px),calc(-100% + ${dy}px))`}],{duration:900,easing:'cubic-bezier(.3,.7,.4,1)',delay:350});
+    an.onfinish=()=>{hero.style.left=q.x+'%';hero.style.top=q.y+'px';hero.classList.add('land');setTimeout(()=>hero.classList.remove('land'),500)};
+  }else w.scrollTop=hero.offsetTop-w.clientHeight*.55;
+}
+function openLevel(pid,lid){
+  const p=S.plans[pid],L=p.levels||[],i=L.findIndex(l=>l.id===lid),l=L[i];if(!l)return;
+  const col=p.color||CAT.lernen[1],dn=lvDone(l),se=(p.sessions||[]).filter(x=>x.lv===lid).sort((a,b)=>a.d<b.d?-1:1);
+  $('#sheetIn').innerHTML=`<h3><span class="prev" style="background:${col}">${dn?'★':i+1}</span>Level ${i+1} · ${esc(l.title)}</h3>
+  ${l.note?`<p class="lead">${esc(l.note)}</p>`:''}
+  ${(l.items||[]).length?`<div class="lvi">${l.items.map(it=>`<button class="ses ${it.done?'done':''}" data-litem="${esc(pid+'|'+lid+'|'+it.id)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${esc(it.t)}</b></div></button>`).join('')}</div>`:''}
+  ${se.length?`<p class="meta" style="margin-top:14px">Eingeplant: ${se.map(x=>pd(x.d).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'})+(x.s?' '+esc(x.s):'')).join(' · ')}</p>`:''}
+  <button class="btn" type="button" data-ldone="${esc(pid+'|'+lid)}">${dn?'Level wieder öffnen':'Level geschafft'}</button>
+  <button class="btn ghost" type="button" data-close>Schließen</button>`;
+  $('#sheet').classList.add('open');
+}
+async function setLevel(pid,lid,fn){
+  const p=S.plans[pid],before=lvCur(p),levels=p.levels.map(l=>l.id===lid?fn(l):l),np={...p,levels};
+  S.plans[pid]=np;const after=lvCur(np);
+  if(after>before){S.jump={pid,from:before};S.world=pid;closeSheet();render();toast(after>=levels.length?'Alle Level geschafft. Bereit für die Prüfung!':`Level ${before+1} geschafft! Weiter zu Level ${after+1}`)}
+  else{render();if($('#sheet').classList.contains('open'))openLevel(pid,lid)}
+  await write('plans',pid,np);
+}
 function stats(){
   const M=Object.values(S.modules),ok=M.filter(m=>m.status==='bestanden'),gr=ok.filter(m=>g2n(m.grade)&&g2n(m.grade)<=4);
   const ects=ok.reduce((s,m)=>s+(+m.ects||0),0),w=gr.reduce((s,m)=>s+(+m.ects||0),0);
@@ -296,6 +357,7 @@ function render(){
   $('#tabs').innerHTML=TABS.map(([k,l,d])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>${l}</button>`).join('');
   $('#main').innerHTML=({kal:vKal,uni:vUni,fit:vFit,recap:vRecap}[S.tab]||vKal)();
   $('#fab').style.display=S.tab==='kal'?'':'none';
+  if(S.tab==='uni'&&S.usub==='lern')worldAfter();
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2400)}
 function closeSheet(){$('#sheet').classList.remove('open')}
@@ -437,6 +499,11 @@ document.addEventListener('click',async ev=>{
   if(q.push){q.push==='on'?enablePush().catch(e=>toast('Fehler: '+e.message)):disablePush();return}
   if(q.copy){try{await navigator.clipboard.writeText(q.copy);toast('Kopiert')}catch(e){toast('Kopieren nicht möglich')}return}
   if(q.logout!==undefined){await sb.auth.signOut();closeSheet();return}
+  if(q.world){S.world=q.world;save('orga.world',q.world);render();return}
+  if(q.lv){const[a,b]=q.lv.split('|');openLevel(a,b);return}
+  if(q.lvboss){const p=S.plans[q.lvboss],n=(p.levels||[]).length,c=lvCur(p);toast(c>=n&&n?'Alle Level geschafft. Du bist bereit!':`Noch ${n-c} Level bis zur Prüfung`);return}
+  if(q.litem){const[a,b,c]=q.litem.split('|');await setLevel(a,b,l=>({...l,items:l.items.map(i=>i.id===c?{...i,done:!i.done}:i)}));return}
+  if(q.ldone){const[a,b]=q.ldone.split('|');await setLevel(a,b,l=>lvDone(l)?{...l,done:false,items:(l.items||[]).map(i=>({...i,done:false}))}:{...l,done:true});return}
   if(q.usub){S.usub=q.usub;save('orga.usub',S.usub);render();return}
   if(q.mod!==undefined){openMod(q.mod);return}
   if(q.lec!==undefined){openLec(q.lec);return}
