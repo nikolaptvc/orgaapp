@@ -218,11 +218,12 @@ const PIX=(()=>{const G=['....HHHHH....','...HHHHHHH...','..HHHHHHHHH..','..HHSS
   let r='';G.forEach((row,y)=>[...row].forEach((c,x)=>{if(C[c])r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${C[c]}"/>`}));
   return `<svg viewBox="0 0 13 19" width="48" height="70" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`})();
 const DECO={ebau:['Ω','pn','µF','Uᴰ','β','⏚'],westr:['∿','φ','Z','jω','cos φ','Û'],mathe1:['∑','∫','π','√','∞','ℂ']};
+const wr=l=>{const f=pd(l.from),t=l.to?pd(l.to):null,m=d=>d.toLocaleDateString('de-DE',{month:'short'});if(!t)return f.getDate()+'. '+m(f);return f.getMonth()===t.getMonth()?`${f.getDate()}.–${t.getDate()}. ${m(t)}`:`${f.getDate()}. ${m(f)} – ${t.getDate()}. ${m(t)}`};
 const lvDone=l=>!!l.done||(l.items?.length>0&&l.items.every(i=>i.done));
 const lvCur=p=>{const L=p.levels||[];const i=L.findIndex(l=>!lvDone(l));return i<0?L.length:i};
-const lvPos=(i,n)=>({x:50+34*Math.sin(i*1.15),y:(n-i)*104+150});
+const lvPos=(i,n)=>({x:50+34*Math.sin(i*1.15),y:(n-i)*130+150});
 function vWorld(p){
-  const L=p.levels||[],n=L.length,col=p.color||CAT.lernen[1],cur=lvCur(p),H=(n+1)*104+110;
+  const L=p.levels||[],n=L.length,col=p.color||CAT.lernen[1],cur=lvCur(p),H=(n+1)*130+90;
   const pts=L.map((_,i)=>lvPos(i,n)),boss={x:50,y:64};
   const all=[...pts,boss];let d='';
   all.forEach((q,i)=>{if(!i){d=`M${q.x*3.4} ${q.y}`;return}const a=all[i-1],my=(a.y+q.y)/2;d+=` C${a.x*3.4} ${my} ${q.x*3.4} ${my} ${q.x*3.4} ${q.y}`});
@@ -235,7 +236,7 @@ function vWorld(p){
   <svg viewBox="0 0 340 ${H}" preserveAspectRatio="none" aria-hidden="true">${deco}<path d="${d}" fill="none" stroke="${col}" stroke-opacity=".25" stroke-width="14" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
   L.forEach((l,i)=>{const q=pts[i],st=lvDone(l)?'ok':i===cur?'now':'lock',left=q.x>50;
     h+=`<button class="lv ${st}" style="left:${q.x}%;top:${q.y}px" data-lv="${esc(p.id+'|'+l.id)}" aria-label="Level ${i+1}: ${esc(l.title)}">${st==='ok'?'★':i+1}</button>
-    <div class="lvl ${left?'l':'r'}" style="${left?'right:'+(100-q.x+9):'left:'+(q.x+9)}%;top:${q.y}px"><small>Level ${i+1}</small><b>${esc(l.title)}</b></div>`});
+    <div class="lvl ${left?'l':'r'}" style="${left?'right:'+(100-q.x+9):'left:'+(q.x+9)}%;top:${q.y}px"><small>Level ${i+1}${l.from?' · '+wr(l):''}</small><b>${esc(l.title)}</b></div>`});
   h+=`<button class="boss ${cur>=n&&n?'ready':''}" style="left:${boss.x}%;top:${boss.y}px" data-lvboss="${esc(p.id)}">${ICON.pruefung}<span>${p.exam?pd(p.exam).toLocaleDateString('de-DE',{day:'numeric',month:'short'}):'Prüfung'}</span></button>`;
   h+=`<div class="wh" id="hero" style="left:${hp.x}%;top:${hp.y}px"><div class="hb">${PIX}</div><i></i></div>`;
   h+=`</div></div><div class="wstat"><span><b>${doneN}</b>/${n} Level</span>${days!=null?`<span><b>${days}</b> Tage bis zur Prüfung</span>`:''}</div>`;
@@ -259,8 +260,8 @@ function openLevel(pid,lid){
   ${l.note?`<p class="lead">${esc(l.note)}</p>`:''}
   <h4 class="lvh">Was zu tun ist</h4>
   ${(l.items||[]).length?`<div class="lvi">${l.items.map(it=>`<button class="ses ${it.done?'done':''}" data-litem="${esc(pid+'|'+lid+'|'+it.id)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${esc(it.t)}</b></div></button>`).join('')}</div>`:'<p class="meta">Noch keine Aufgaben eingetragen.</p>'}
-  <h4 class="lvh">Wann</h4>
-  ${se.length?`<div class="lvi">${se.map(x=>`<button class="ses ${x.done?'done':''}" data-chk="${esc(pid+':'+x.id)}" data-src="plan" data-relv="${esc(pid+'|'+lid)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${pd(x.d).toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</b><small>${x.s?esc(x.s)+(x.e?' – '+esc(x.e):'')+' · ':''}${esc(x.topic)}</small></div></button>`).join('')}</div>`:'<p class="meta">Noch keine Lerntage eingeplant.</p>'}
+  <h4 class="lvh">Wann</h4>${l.from?`<p class="meta" style="margin:0 0 6px"><b>${pd(l.from).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long'})}${l.to?' bis '+pd(l.to).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long'}):''}</b></p>`:''}
+  ${se.length?`<div class="lvi">${se.map(x=>`<button class="ses ${x.done?'done':''}" data-chk="${esc(pid+':'+x.id)}" data-src="plan" data-relv="${esc(pid+'|'+lid)}"><span class="chk" style="color:${col}"><span>${CHK}</span></span><div><b>${pd(x.d).toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</b><small>${x.s?esc(x.s)+(x.e?' – '+esc(x.e):'')+' · ':''}${esc(x.topic)}</small></div></button>`).join('')}</div>`:(l.from?'<p class="meta">Die genauen Lerntage plant Claude bei der Wochenplanung ein.</p>':'<p class="meta">Noch keine Lerntage eingeplant.</p>')}
   <button class="btn" type="button" data-ldone="${esc(pid+'|'+lid)}">${dn?'Level wieder öffnen':'Level geschafft'}</button>
   <button class="btn ghost" type="button" data-close>Schließen</button>`;
   $('#sheet').classList.add('open');
